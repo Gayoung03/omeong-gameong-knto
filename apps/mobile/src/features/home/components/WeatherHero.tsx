@@ -62,10 +62,7 @@ export function WeatherHero({
 
   return (
     <View style={styles.card}>
-      <View
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={styles.carousel}
-      >
+      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         {loading || error ? (
           <View style={styles.stateArea}>
             <Ionicons color={colors.seaDeep} name="partly-sunny-outline" size={28} />
@@ -161,6 +158,10 @@ export function WeatherHero({
   );
 }
 
+const DOT_BUTTON_SIZE = 22;
+const DOT_ROW_HEIGHT = DOT_BUTTON_SIZE + spacing.xs;
+const HERO_MIN_HEIGHT = 196;
+
 const styles = StyleSheet.create({
   card: {
     overflow: 'hidden',
@@ -173,13 +174,11 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   imageArea: {
-    height: 174,
+    minHeight: HERO_MIN_HEIGHT,
     padding: spacing.md,
-    justifyContent: 'space-between',
+    paddingBottom: DOT_ROW_HEIGHT + spacing.sm * 2,
+    gap: spacing.sm,
     overflow: 'hidden',
-  },
-  carousel: {
-    height: 174,
   },
   image: {
     width: '100%',
@@ -197,6 +196,7 @@ const styles = StyleSheet.create({
     right: -2,
     bottom: -10,
     width: 139,
+    maxWidth: '36%',
     height: 162,
   },
   weatherCopy: {
@@ -238,7 +238,6 @@ const styles = StyleSheet.create({
   tipPill: {
     width: '70%',
     minHeight: 35,
-    marginBottom: spacing.md,
     paddingHorizontal: 10,
     paddingVertical: 7,
     flexDirection: 'row',
@@ -258,20 +257,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     left: 0,
-    bottom: spacing.xs,
+    bottom: spacing.sm,
     alignItems: 'center',
   },
   pageDots: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.xs,
-    paddingVertical: 2,
+    height: DOT_ROW_HEIGHT,
     borderRadius: radius.full,
     backgroundColor: overlayColors.frostedCard,
   },
   pageDotButton: {
-    width: 22,
-    height: 22,
+    width: DOT_BUTTON_SIZE,
+    height: DOT_BUTTON_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -285,7 +284,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   stateArea: {
-    height: 174,
+    minHeight: HERO_MIN_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
