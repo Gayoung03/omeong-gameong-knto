@@ -6,6 +6,7 @@ from app.integrations.visitjeju import (
     VisitJejuAPIError,
     fetch_all_contents,
     fetch_content_detail,
+    fetch_content_metadata,
     parse_contents,
 )
 
@@ -126,3 +127,22 @@ def test_fetch_content_detail_reads_body_and_gallery(monkeypatch: pytest.MonkeyP
         "https://api.cdn.visitjeju.net/body.webp",
         "https://api.cdn.visitjeju.net/gallery.webp",
     )
+
+
+def test_fetch_content_metadata_reads_created_at(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "visitjeju_api_key", "secret-key")
+    content, _ = parse_contents({"result": "00", "items": [_item("CONT_1")]})
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _request: httpx.Response(
+                200,
+                json={"result": "200", "item": {"created": "20261228041040"}},
+            )
+        )
+    )
+    with client:
+        metadata = fetch_content_metadata(content[0], client=client)
+
+    assert metadata.created_at is not None
+    assert metadata.created_at.strftime("%Y-%m-%d") == "2026-12-28"
