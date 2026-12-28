@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { getAuthSession } from '@/src/features/auth/services/authStorage';
 import { PushNotificationBootstrap } from '@/src/features/notifications/components/PushNotificationBootstrap';
@@ -36,6 +37,7 @@ export default function TabLayout() {
       <Tabs
         screenOptions={({ route }) => ({
           headerShown: false,
+          tabBarLabelPosition: Platform.OS === 'web' ? 'below-icon' : undefined,
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.textSecondary,
           tabBarIcon: ({ color, size }) => (
