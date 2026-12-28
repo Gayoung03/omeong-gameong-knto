@@ -121,6 +121,7 @@ def _content(content_id: str, text: str) -> VisitJejuContent:
         address="제주",
         image_url=f"https://api.cdn.visitjeju.net/{content_id}.webp",
         source_url=f"https://www.visitjeju.net/kr/detail/view?contentsid={content_id}",
+        created_at=datetime(2031, 5, 1),
     )
 
 
@@ -148,6 +149,7 @@ class FakeExternal:
         self.fail_kinds: set[EditorialStoryKind] = set()
         monkeypatch.setattr(sync, "_weather", lambda: (self.condition, "날씨 요약"))
         monkeypatch.setattr(sync, "fetch_all_contents", self._fetch)
+        monkeypatch.setattr(sync, "fetch_content_metadata", lambda content, **_: content)
         monkeypatch.setattr(sync, "fetch_content_detail", lambda content: content)
         monkeypatch.setattr(sync, "create_story_draft", self._draft)
 
@@ -263,6 +265,28 @@ def test_batch_only_drafts_missing_kinds(db: Session, external: FakeExternal) ->
     assert db.scalar(
         select(func.count(EditorialStory.id)).where(
             EditorialStory.slug.startswith(f"{DAY.isoformat()}-event-")
+        )
+    ) == 1
+
+
+def test_batch_does_not_reuse_visitjeju_content_from_another_week(
+    db: Session, external: FakeExternal
+) -> None:
+    existing = _story(db, status=EditorialStoryStatus.ARCHIVED, kind=EditorialStoryKind.EVENT)
+    existing.slug = "2031-04-28-event-old"
+    db.flush()
+    source = db.scalar(
+        select(EditorialStorySource).where(EditorialStorySource.story_id == existing.id)
+    )
+    assert source is not None
+    source.external_id = "A1"
+    db.flush()
+
+    sync.sync_weekly_stories(db, day=DAY)
+
+    assert db.scalar(
+        select(func.count(EditorialStorySource.id)).where(
+            EditorialStorySource.external_id == "A1"
         )
     ) == 1
 

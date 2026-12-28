@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from app.db.models.enums import EditorialStoryKind
 from app.integrations.visitjeju import VisitJejuContent
@@ -8,7 +8,9 @@ from app.services.editorial_drafting import (
 )
 
 
-def _content(index: int, text: str) -> VisitJejuContent:
+def _content(
+    index: int, text: str, *, created_at: datetime = datetime(2026, 9, 1)
+) -> VisitJejuContent:
     return VisitJejuContent(
         content_id=f"CONT_{index}",
         title=text,
@@ -18,6 +20,7 @@ def _content(index: int, text: str) -> VisitJejuContent:
         address="제주",
         image_url=f"https://api.cdn.visitjeju.net/{index}.webp",
         source_url=f"https://www.visitjeju.net/detail/{index}",
+        created_at=created_at,
     )
 
 
@@ -45,21 +48,20 @@ def test_daily_candidates_fill_four_distinct_slots() -> None:
     assert selected[1].source.content_id == "CONT_2"
 
 
-def test_daily_candidates_exclude_content_with_past_year() -> None:
+def test_daily_candidates_prioritize_latest_content() -> None:
     contents = [
-        _content(1, "2025 특별 개방 행사"),
-        _content(2, "2026 특별 개방 행사"),
+        _content(1, "오래된 특별 개방 행사", created_at=datetime(2026, 4, 1)),
+        _content(2, "최신 특별 개방 행사", created_at=datetime(2026, 12, 1)),
         _content(3, "실내 박물관"),
         _content(4, "제주 바다 산책"),
         _content(5, "유네스코 세계유산"),
     ]
 
     selected = select_daily_candidates(
-        contents, day=date(2026, 9, 7), weather_condition="rainy"
+        contents, day=date(2026, 12, 7), weather_condition="rainy"
     )
 
     assert len(selected) == 4
-    assert "CONT_1" not in {item.source.content_id for item in selected}
     assert selected[0].source.content_id == "CONT_2"
 
 
