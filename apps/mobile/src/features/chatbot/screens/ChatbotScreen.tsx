@@ -369,23 +369,22 @@ export function ChatbotScreen() {
                 showsVerticalScrollIndicator={false}
                 style={styles.activeChatScroll}
               >
-                {/*
-                  답변이 오는 동안에는 어디를 눌러도 타이핑을 건너뛴다. 글자당
-                  20~40ms 라 긴 답변은 10초까지 가므로 빠져나갈 길이 필요하다.
-                  답변 중이 아닐 때는 꺼 둬야 지도·버튼 터치를 가로채지 않는다.
-                */}
-                <Pressable
-                  accessibilityHint="답변을 끝까지 보여줍니다"
-                  accessibilityLabel="타이핑 건너뛰기"
-                  accessibilityRole="button"
-                  disabled={!isAnswering}
-                  onPress={() => skip(activeKey)}
-                >
+                <View>
                   <View style={styles.content}>
                     {renderHydrationNotice()}
                     {renderMessages()}
                   </View>
-                </Pressable>
+                  {/* 메시지 버튼과 중첩되지 않도록 답변 중에만 별도 터치 영역을 띄운다. */}
+                  {isAnswering && (
+                    <Pressable
+                      accessibilityHint="답변을 끝까지 보여줍니다"
+                      accessibilityLabel="타이핑 건너뛰기"
+                      accessibilityRole="button"
+                      onPress={() => skip(activeKey)}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                </View>
               </ScrollView>
               <View style={styles.activeComposerBar}>
                 <View style={styles.content}>{renderComposer(false)}</View>

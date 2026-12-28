@@ -1,3 +1,5 @@
+import '../src/theme/viewport.css';
+
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
