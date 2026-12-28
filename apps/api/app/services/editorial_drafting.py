@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from dataclasses import dataclass
 from datetime import date
 
@@ -47,7 +46,6 @@ WEATHER_KEYWORDS = {
     "partly_cloudy": ("산책", "오름", "숲", "공원"),
     "cloudy": ("산책", "박물관", "숲", "카페"),
 }
-YEAR_PATTERN = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 EDITORIAL_SYSTEM_PROMPT = (
     "너는 제주 반려동물 여행 서비스 오멍가멍의 다정한 제주 안내견이다. 입력된 공식 "
     "사실만 사용하고 날짜, 운영시간, 반려동물 허용 여부를 추측하지 않는다. 원문 문장을 "
@@ -80,7 +78,11 @@ def _json_list(value: object) -> list:
 
 
 def select_daily_candidates(
-    contents: list[VisitJejuContent], *, day: date, weather_condition: str
+    contents: list[VisitJejuContent],
+    *,
+    day: date,
+    weather_condition: str,
+    used_content_ids: set[str] | None = None,
 ) -> list[StoryCandidate]:
     """공식 이미지가 있는 서로 다른 콘텐츠 네 건을 날짜별로 고른다."""
     available = [
@@ -88,7 +90,9 @@ def select_daily_candidates(
         for item in contents
         if item.image_url
         and item.introduction
-        and all(int(year) >= day.year for year in YEAR_PATTERN.findall(item.searchable_text))
+        and item.content_id not in (used_content_ids or set())
+        and item.created_at is not None
+        and item.created_at.date() <= day
     ]
     used: set[str] = set()
     selected: list[StoryCandidate] = []
@@ -98,9 +102,16 @@ def select_daily_candidates(
             if kind == EditorialStoryKind.WEATHER
             else base_keywords
         )
+        pool = [item for item in available if item.content_id not in used]
+        matching = [
+            item
+            for item in pool
+            if keywords and any(keyword.lower() in item.searchable_text for keyword in keywords)
+        ]
         ranked = sorted(
-            (item for item in available if item.content_id not in used),
+            matching or pool,
             key=lambda item: (
+                -(item.created_at.toordinal() if item.created_at else 0),
                 -sum(keyword.lower() in item.searchable_text for keyword in keywords),
                 _daily_rank(item.content_id, day),
             ),

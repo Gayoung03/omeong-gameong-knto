@@ -13,9 +13,11 @@
 import argparse
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, timezone
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,6 +28,7 @@ from app.integrations.visitjeju import (
     VisitJejuAPIError,
     fetch_all_contents,
     fetch_content_detail,
+    fetch_content_metadata,
 )
 from app.integrations.weather.kma import WeatherForecastError, get_current_weather
 from app.services.editorial_drafting import create_story_draft, select_daily_candidates
@@ -66,6 +69,33 @@ def _existing_kinds(db: Session, day: date) -> set[EditorialStoryKind]:
         )
         is not None
     }
+
+
+def _used_visitjeju_content_ids(db: Session) -> set[str]:
+    return set(
+        db.scalars(
+            select(EditorialStorySource.external_id).where(
+                EditorialStorySource.provider == "visitjeju"
+            )
+        ).all()
+    )
+
+
+def _load_dated_contents(contents):
+    def read_metadata(content):
+        try:
+            return fetch_content_metadata(content, client=metadata_client)
+        except VisitJejuAPIError as error:
+            print(f"메타데이터 생략: {content.title} ({error})")
+            return None
+
+    with httpx.Client(timeout=20.0) as metadata_client:
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            return [
+                content
+                for content in executor.map(read_metadata, contents)
+                if content is not None
+            ]
 
 
 def _weather() -> tuple[str, str]:
@@ -119,6 +149,7 @@ def _insert_draft(db: Session, candidate, draft, *, day: date) -> EditorialStory
             source_title=candidate.source.title,
             source_url=candidate.source.source_url,
             source_image_url=candidate.source.image_url,
+            source_published_at=candidate.source.created_at,
         )
     )
     return story
@@ -134,7 +165,13 @@ def sync_weekly_stories(db: Session, *, day: date, max_pages: int = 100) -> Sync
 
     condition, weather_summary = _weather()
     contents = fetch_all_contents(max_pages=max(1, max_pages))
-    candidates = select_daily_candidates(contents, day=day, weather_condition=condition)
+    dated_contents = _load_dated_contents(contents)
+    candidates = select_daily_candidates(
+        dated_contents,
+        day=day,
+        weather_condition=condition,
+        used_content_ids=_used_visitjeju_content_ids(db),
+    )
     found = {candidate.kind for candidate in candidates}
     result.failed = [
         kind for kind in EditorialStoryKind if kind not in existing and kind not in found
@@ -164,14 +201,36 @@ def sync_weekly_stories(db: Session, *, day: date, max_pages: int = 100) -> Sync
     return result
 
 
+def preview_weekly_stories(db: Session, *, day: date, max_pages: int = 100) -> None:
+    """후보만 출력하고 OpenAI 호출과 DB 쓰기를 하지 않는다."""
+    condition, _ = _weather()
+    contents = _load_dated_contents(fetch_all_contents(max_pages=max(1, max_pages)))
+    candidates = select_daily_candidates(
+        contents,
+        day=day,
+        weather_condition=condition,
+        used_content_ids=_used_visitjeju_content_ids(db),
+    )
+    if not candidates:
+        print("선택 가능한 새 후보가 없습니다")
+        return
+    for candidate in candidates:
+        created = candidate.source.created_at.isoformat()
+        print(f"{candidate.kind.value}\t{created}\t{candidate.source.title}\t{candidate.source.source_url}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="이번 주(KST)의 제주 여행 이야기 초안 생성")
     parser.add_argument("--max-pages", type=int, default=100)
+    parser.add_argument("--preview", action="store_true", help="후보만 출력하고 저장하지 않음")
     args = parser.parse_args()
     day = week_start(datetime.now(KST).date())
 
     with SessionLocal() as db:
         try:
+            if args.preview:
+                preview_weekly_stories(db, day=day, max_pages=args.max_pages)
+                return
             result = sync_weekly_stories(db, day=day, max_pages=args.max_pages)
         except VisitJejuAPIError as error:
             raise SystemExit(str(error)) from None

@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 
 import httpx
@@ -28,6 +29,7 @@ class VisitJejuContent:
     address: str | None
     image_url: str
     source_url: str
+    created_at: datetime | None = None
     body: str = ""
     image_urls: tuple[str, ...] = ()
 
@@ -38,6 +40,16 @@ class VisitJejuContent:
 
 def _text(value: object) -> str:
     return str(value or "").replace("\ufeff", "").strip()
+
+
+def _parse_datetime(value: object) -> datetime | None:
+    raw = _text(value)
+    for pattern in ("%Y%m%d%H%M%S", "%Y%m%d", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(raw, pattern).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+    return None
 
 
 def _nested_label(value: object) -> str:
@@ -208,6 +220,40 @@ def fetch_all_contents(
         ) from None
     except (httpx.HTTPError, TypeError, ValueError):
         raise VisitJejuAPIError("비짓제주 관광정보 조회에 실패했습니다") from None
+
+
+def fetch_content_metadata(
+    content: VisitJejuContent, *, client: httpx.Client | None = None
+) -> VisitJejuContent:
+    """선택 전에 상세 API의 등록일을 보강한다."""
+
+    def fetch(http: httpx.Client) -> VisitJejuContent:
+        response = http.get(
+            READ_URL,
+            params={
+                "apiKey": settings.visitjeju_api_key,
+                "locale": "kr",
+                "contentsid": content.content_id,
+            },
+            headers={"Accept": "application/json", "User-Agent": "OmeongGameong/1.0"},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        container = payload.get("result") if isinstance(payload.get("result"), dict) else payload
+        if container.get("result") not in (None, "00", 0, 200, "200", "success"):
+            raise VisitJejuAPIError("비짓제주 상세 API 오류")
+        item = container.get("item") or {}
+        return replace(content, created_at=_parse_datetime(item.get("created")))
+
+    try:
+        if client is not None:
+            return fetch(client)
+        with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as owned_client:
+            return fetch(owned_client)
+    except VisitJejuAPIError:
+        raise
+    except (httpx.HTTPError, TypeError, ValueError):
+        raise VisitJejuAPIError("비짓제주 콘텐츠 메타데이터 조회에 실패했습니다") from None
 
 
 def fetch_content_detail(
